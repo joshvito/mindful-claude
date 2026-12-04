@@ -1,0 +1,50 @@
+# mindful
+
+A Claude Code plugin that nudges you, the human, at the moments AI coding wears you down. Claude does not see the nudges. They run on triggers, not willpower.
+
+Based on Marina Wyss's [Why You Hate AI Coding (And What To Do About It)](https://www.marinawyss.com/blog/ai-coding-burnout-brain-fry), which builds on Lewis Bates's [AIM (Awareness In Motion)](https://lewisbates.net/aim) framework.
+
+## Requirements
+
+Node 22.18 or later (runs `.ts` directly).
+
+## Install
+
+```
+/plugin marketplace add <path to this repo>
+/plugin install mindful@mindful-marketplace
+```
+
+## What fires when
+
+| Moment | What you get |
+|---|---|
+| Session start (startup, resume, clear) | Three breaths (body, head, mood), the intention question, any parked note for this repo, and a warning when too many sessions are active |
+| Stop after a turn of 3+ minutes | "Before you read this: three breaths..." Shorter turns stay silent |
+| `git push`, `gh pr create`, `az repos pr create` | "Would I put my name on this?" with your intention, per `ship_gate` |
+| Session end | Deletes the session's state file |
+
+Commands (user-invoked only):
+
+- `/mindful:intention <who benefits> | <standard>` records your intention for the session and tells Claude.
+- `/mindful:checkin` shows the questions and your intention. Writes nothing.
+- `/mindful:park [note]` saves a ready-to-resume note, shown once at the next session start in that directory.
+
+## Settings
+
+- `ship_gate`: `ask` (default, confirm prompt), `notice` (message only), `off`.
+- `max_sessions`: warn at session start when this many sessions were active in the last 20 minutes. Default 3. An invalid value falls back to 3.
+
+Hooks fire only on the main session, not subagents.
+
+## State
+
+Under `${CLAUDE_PLUGIN_DATA}`: one `sessions/<session_id>.json` per session and `notes/<sha1(cwd)>.md` per directory. Nothing is written to your repo.
+
+## Test
+
+```
+npm install
+npm run typecheck
+npm test
+```
