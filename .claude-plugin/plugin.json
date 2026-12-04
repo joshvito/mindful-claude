@@ -1,0 +1,21 @@
+{
+  "name": "mindful",
+  "version": "0.1.0",
+  "description": "Self-reflection nudges for the human at the moments AI coding drains you: session start, long waits, shipping.",
+  "userConfig": {
+    "ship_gate": {
+      "type": "string",
+      "title": "Ship gate",
+      "description": "On git push and PR creation: ask (confirm prompt), notice (message only), or off.",
+      "options": ["ask", "notice", "off"],
+      "default": "ask"
+    },
+    "max_sessions": {
+      "type": "number",
+      "title": "Max active sessions",
+      "description": "Warn at session start when this many Claude sessions are active at once.",
+      "default": 3,
+      "min": 1
+    }
+  }
+}

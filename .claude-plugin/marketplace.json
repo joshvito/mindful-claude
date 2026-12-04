@@ -1,0 +1,7 @@
+{
+  "name": "mindful-marketplace",
+  "owner": { "name": "Josh Vito" },
+  "plugins": [
+    { "name": "mindful", "source": "./", "description": "Self-reflection nudges for AI coding." }
+  ]
+}
