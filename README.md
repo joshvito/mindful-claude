@@ -21,25 +21,25 @@ Node 22.18 or later (runs `.ts` directly).
 |---|---|
 | Session start (startup, resume, clear) | Three breaths (body, head, mood), the intention question, any parked note for this repo, and a warning when too many sessions are active |
 | Stop after a turn of 3+ minutes | "Before you read this: three breaths..." Shorter turns stay silent |
-| `git push`, `gh pr create`, `az repos pr create` | "Would I put my name on this?" with your intention, per `ship_gate` |
-| Session end | Deletes the session's state file |
+| `git push`, `gh pr create`, `az repos pr create` (Bash or PowerShell) | "Would I put my name on this?" with your intention, per `ship_gate` |
+| Session end | Marks the session ended, so it stops counting as active. `--resume` brings back its intention |
 
-Commands (user-invoked only):
+Commands (user-invoked only). The hook records intentions and notes directly, so no shell command or permission prompt is involved:
 
 - `/mindful:intention <who benefits> | <standard>` records your intention for the session and tells Claude.
 - `/mindful:checkin` shows the questions and your intention. Writes nothing.
-- `/mindful:park [note]` saves a ready-to-resume note, shown once at the next session start in that directory.
+- `/mindful:park <note>` saves a ready-to-resume note, shown once at the next session start in that directory. With no note, Claude drafts one for you to rewrite and save.
 
 ## Settings
 
-- `ship_gate`: `ask` (default, confirm prompt), `notice` (message only), `off`.
+- `ship_gate`: `ask` (default, confirm prompt), `notice` (message only), `off`. `ask` prompts even when the command is allow-listed. In headless `claude -p` runs nobody can answer, so the push is denied: use `notice` there.
 - `max_sessions`: warn at session start when this many sessions were active in the last 20 minutes. Default 3. An invalid value falls back to 3.
 
 Hooks fire only on the main session, not subagents.
 
 ## State
 
-Under `${CLAUDE_PLUGIN_DATA}`: one `sessions/<session_id>.json` per session and `notes/<sha1(cwd)>.md` per directory. Nothing is written to your repo.
+Under `${CLAUDE_PLUGIN_DATA}`: one `sessions/<session_id>.json` per session, removed after 7 idle days, and `notes/<sha1(cwd)>.md` per directory. Nothing is written to your repo.
 
 ## Test
 

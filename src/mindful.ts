@@ -3,7 +3,7 @@ import { messages } from "./messages.ts";
 import {
   countActiveSessions,
   deleteNote,
-  deleteSession,
+  pruneSessions,
   readNote,
   readSession,
   writeNote,
@@ -11,7 +11,7 @@ import {
 } from "./state.ts";
 import type { SessionState } from "./state.ts";
 
-const CONFIG = { longTurnMinutes: 3, activeWindowMinutes: 20 };
+const CONFIG = { longTurnMinutes: 3, activeWindowMinutes: 20, pruneAfterDays: 7 };
 const MIN = 60_000;
 
 type ShipGate = "ask" | "notice" | "off";
@@ -22,10 +22,14 @@ type HookInput = {
   source?: string;
   toolName?: string;
   command?: string;
+  prompt?: string;
   stopHookActive: boolean;
 };
 
 type Env = { dataDir: string; maxSessions: number; shipGate: ShipGate };
+
+const INTENTION_COMMAND = /^\/(?:mindful:)?intention\s+([^|]*?)\s*\|\s*(.*?)\s*$/s;
+const PARK_COMMAND = /^\/(?:mindful:)?park\s+(.*?)\s*$/s;
 
 const SHIP_COMMAND =
   /(?:^|[;&|(\n])\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:git\s+(?:-C\s+\S+\s+|-\S+\s+)*push|gh\s+pr\s+create|az\s+repos\s+pr\s+create)(?=[\s;&|)]|$)/;
@@ -65,19 +69,15 @@ function parseHookInput(json: unknown): HookInput | undefined {
     source: str(o.source),
     toolName: str(o.tool_name),
     command: str(toolInput.command),
+    prompt: str(o.prompt),
     stopHookActive: o.stop_hook_active === true,
   };
 }
 
 const emit = (out: object) => process.stdout.write(JSON.stringify(out));
 
-function ensureSession(env: Env, input: HookInput, now: number): SessionState {
-  return (
-    readSession(env.dataDir, input.sessionId) ?? { cwd: input.cwd, startedAt: now, lastActiveAt: now }
-  );
-}
-
 function sessionStart(env: Env, input: HookInput, now: number) {
+  pruneSessions(env.dataDir, now, CONFIG.pruneAfterDays * 24 * 60 * MIN);
   const prior = input.source === "resume" ? readSession(env.dataDir, input.sessionId) : undefined;
   writeSession(env.dataDir, input.sessionId, {
     cwd: input.cwd,
@@ -97,8 +97,27 @@ function sessionStart(env: Env, input: HookInput, now: number) {
 }
 
 function promptSubmit(env: Env, input: HookInput, now: number) {
-  const state = ensureSession(env, input, now);
-  writeSession(env.dataDir, input.sessionId, { ...state, lastActiveAt: now, turnStartedAt: now });
+  const state: SessionState = readSession(env.dataDir, input.sessionId) ?? {
+    cwd: input.cwd,
+    startedAt: now,
+    lastActiveAt: now,
+  };
+  const prompt = input.prompt?.trim() ?? "";
+  const [, beneficiary, standard] = INTENTION_COMMAND.exec(prompt) ?? [];
+  const intention = beneficiary && standard ? { beneficiary, standard, setAt: now } : undefined;
+  writeSession(env.dataDir, input.sessionId, {
+    ...state,
+    intention: intention ?? state.intention,
+    lastActiveAt: now,
+    turnStartedAt: now,
+  });
+  if (intention) return emit({ systemMessage: messages.intentionSet(intention) });
+
+  const note = PARK_COMMAND.exec(prompt)?.[1];
+  if (note) {
+    writeNote(env.dataDir, input.cwd, note);
+    emit({ systemMessage: messages.parked });
+  }
 }
 
 function stop(env: Env, input: HookInput, now: number) {
@@ -112,8 +131,8 @@ function stop(env: Env, input: HookInput, now: number) {
 }
 
 function preToolUse(env: Env, input: HookInput) {
-  if (env.shipGate === "off" || input.toolName !== "Bash" || !input.command) return;
-  if (!SHIP_COMMAND.test(input.command)) return;
+  if (env.shipGate === "off" || !input.command || !SHIP_COMMAND.test(input.command)) return;
+  if (input.toolName !== "Bash" && input.toolName !== "PowerShell") return;
   const intention = readSession(env.dataDir, input.sessionId)?.intention;
   if (env.shipGate === "notice") {
     emit({ systemMessage: messages.shipReason(intention) });
@@ -128,34 +147,17 @@ function preToolUse(env: Env, input: HookInput) {
   });
 }
 
-function setIntention(env: Env, sessionId: string, stdin: unknown, now: number) {
-  const o = typeof stdin === "object" && stdin !== null ? (stdin as Record<string, unknown>) : {};
-  const beneficiary = str(o.beneficiary);
-  const standard = str(o.standard);
-  if (!beneficiary || !standard || !/^[\w-]+$/.test(sessionId)) return;
-  const state = readSession(env.dataDir, sessionId) ?? {
-    cwd: process.cwd(),
-    startedAt: now,
-    lastActiveAt: now,
-  };
-  writeSession(env.dataDir, sessionId, { ...state, intention: { beneficiary, standard, setAt: now } });
-}
-
-function park(env: Env, sessionId: string, note: string) {
-  const state = /^[\w-]+$/.test(sessionId) ? readSession(env.dataDir, sessionId) : undefined;
-  if (state && note.trim()) writeNote(env.dataDir, state.cwd, note.trim());
+function sessionEnd(env: Env, input: HookInput, now: number) {
+  const state = readSession(env.dataDir, input.sessionId);
+  if (state) writeSession(env.dataDir, input.sessionId, { ...state, endedAt: now });
 }
 
 function main() {
-  const [event, arg] = process.argv.slice(2);
+  const event = process.argv[2];
   const env = parseEnv();
   if (!env || !event) return;
   const raw = readFileSync(0, "utf8");
   const now = Date.now();
-
-  if (event === "set-intention" && arg) return setIntention(env, arg, parseStdin(raw), now);
-  if (event === "park" && arg) return park(env, arg, raw);
-
   const input = parseHookInput(parseStdin(raw));
   if (!input) return;
   switch (event) {
@@ -168,7 +170,7 @@ function main() {
     case "pre-tool-use":
       return preToolUse(env, input);
     case "session-end":
-      return deleteSession(env.dataDir, input.sessionId);
+      return sessionEnd(env, input, now);
   }
 }
 

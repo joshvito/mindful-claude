@@ -10,6 +10,7 @@ export type SessionState = {
   lastActiveAt: number;
   turnStartedAt?: number;
   intention?: Intention;
+  endedAt?: number;
 };
 
 const sessionsDir = (dataDir: string) => join(dataDir, "sessions");
@@ -36,24 +37,31 @@ export function writeSession(dataDir: string, id: string, state: SessionState): 
   renameSync(tmp, file);
 }
 
-export function deleteSession(dataDir: string, id: string): void {
-  rmSync(sessionPath(dataDir, id), { force: true });
-}
-
-export function countActiveSessions(dataDir: string, now: number, windowMs: number): number {
+function listSessions(dataDir: string): [string, SessionState | undefined][] {
   let names: string[];
   try {
     names = readdirSync(sessionsDir(dataDir));
   } catch {
-    return 0;
+    return [];
   }
-  let count = 0;
-  for (const name of names) {
-    if (!name.endsWith(".json")) continue;
-    const state = readSession(dataDir, name.slice(0, -".json".length));
-    if (state && now - state.lastActiveAt <= windowMs) count++;
+  return names
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => {
+      const id = name.slice(0, -".json".length);
+      return [id, readSession(dataDir, id)];
+    });
+}
+
+export function countActiveSessions(dataDir: string, now: number, windowMs: number): number {
+  return listSessions(dataDir).filter(
+    ([, state]) => state && state.endedAt === undefined && now - state.lastActiveAt <= windowMs,
+  ).length;
+}
+
+export function pruneSessions(dataDir: string, now: number, maxIdleMs: number): void {
+  for (const [id, state] of listSessions(dataDir)) {
+    if (!state || now - state.lastActiveAt > maxIdleMs) rmSync(sessionPath(dataDir, id), { force: true });
   }
-  return count;
 }
 
 export function readNote(dataDir: string, cwd: string): string | undefined {

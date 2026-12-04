@@ -46,8 +46,7 @@ test("session-start emits a systemMessage with the check-in and creates the sess
 });
 
 test("a parked note appears at the next session start in that repo only", () => {
-  seedSession("s0", {});
-  run(["park", "s0"], "next: wire the retry");
+  hook("prompt-submit", { prompt: "/mindful:park next: wire the retry" }, "s0");
   const other = run(["session-start"], { session_id: "s2", cwd: "/elsewhere", source: "startup" });
   assert.doesNotMatch(other!.systemMessage, /wire the retry/);
   const out = hook("session-start", { source: "startup" }, "s3");
@@ -124,6 +123,13 @@ test("compound and wrapped ship commands are caught", () => {
   }
 });
 
+test("ship commands run through the PowerShell tool are caught", () => {
+  for (const cmd of ["git push", "Set-Location x; git push", "cd x && gh pr create"]) {
+    const out = hook("pre-tool-use", { tool_name: "PowerShell", tool_input: { command: cmd } });
+    assert.equal(out?.hookSpecificOutput?.permissionDecision, "ask", cmd);
+  }
+});
+
 test("non-ship commands and lookalikes are untouched", () => {
   for (const cmd of ["git status", "git pushd", "ls", "echo git push", "git log --grep=push", "mygit push"]) {
     assert.equal(hook("pre-tool-use", bash(cmd)), undefined, cmd);
@@ -137,11 +143,28 @@ test("subagent calls (agent_id) are ignored", () => {
   assert.equal(hook("pre-tool-use", { ...bash("git push"), agent_id: "sub1" }), undefined);
 });
 
-test("session-end deletes only its own session file", () => {
+test("an ended session stops counting as active", () => {
   seedSession("a", {});
   seedSession("b", {});
   hook("session-end", {}, "a");
-  assert.deepEqual(readdirSync(join(data, "sessions")), ["b.json"]);
+  assert.doesNotMatch(hook("session-start", { source: "startup" }, "c")!.systemMessage, /sessions active/);
+});
+
+test("resuming an ended session keeps its intention; startup and clear reset it", () => {
+  hook("session-start", { source: "startup" });
+  hook("prompt-submit", { prompt: "/mindful:intention ops team | tests green" });
+  hook("session-end");
+  hook("session-start", { source: "resume" });
+  assert.equal(readState("s1").intention.beneficiary, "ops team");
+  hook("session-start", { source: "clear" });
+  assert.equal(readState("s1").intention, undefined);
+});
+
+test("session files idle for over a week are removed at the next session start", () => {
+  seedSession("old", { lastActiveAt: ago(8 * 24 * 60) });
+  seedSession("recent", { lastActiveAt: ago(6 * 24 * 60) });
+  hook("session-start", { source: "startup" }, "c");
+  assert.deepEqual(readdirSync(join(data, "sessions")).sort(), ["c.json", "recent.json"]);
 });
 
 test("two sessions never touch each other's file", () => {
@@ -153,13 +176,26 @@ test("two sessions never touch each other's file", () => {
   assert.equal(readFileSync(sessionFile("a"), "utf8"), before);
 });
 
-test("set-intention records the intention for the session", () => {
-  seedSession("s1", {});
-  run(["set-intention", "s1"], { beneficiary: "ops team", standard: "tests green" });
+test("/mindful:intention with both halves is recorded and confirmed to the user", () => {
+  const out = hook("prompt-submit", { prompt: '/mindful:intention ops team | tests "green"' });
+  assert.match(out!.systemMessage, /ops team/);
   assert.deepEqual(
     { ...readState("s1").intention, setAt: 0 },
-    { beneficiary: "ops team", standard: "tests green", setAt: 0 },
+    { beneficiary: "ops team", standard: 'tests "green"', setAt: 0 },
   );
+});
+
+test("/mindful:intention missing a half records nothing", () => {
+  for (const prompt of ["/mindful:intention ops team", "/mindful:intention | tests", "/mindful:intention"]) {
+    assert.equal(hook("prompt-submit", { prompt }), undefined, prompt);
+    assert.equal(readState("s1").intention, undefined, prompt);
+  }
+});
+
+test("/mindful:park with no note saves nothing; a lookalike command is ignored", () => {
+  hook("prompt-submit", { prompt: "/mindful:park" }, "s0");
+  hook("prompt-submit", { prompt: "/mindful:parking lot" }, "s0");
+  assert.doesNotMatch(hook("session-start", { source: "startup" }, "s3")!.systemMessage, /Where you left off/);
 });
 
 test("bad input or missing config exits 0 with no output", () => {

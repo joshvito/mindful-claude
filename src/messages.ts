@@ -19,6 +19,9 @@ export const messages = {
     }
     return lines.join("\n\n");
   },
+  intentionSet: (intention: Intention): string =>
+    `Intention recorded. For: ${intention.beneficiary}. Standard: ${intention.standard}.`,
+  parked: "Ready-to-resume note saved. It shows at the next session start here.",
   longTurn: "Before you read this: three breaths. Body, Head, Mood. Then actually read the diff.",
   shipReason: (intention?: Intention): string =>
     intention
