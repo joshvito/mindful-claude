@@ -15,6 +15,18 @@ Node 22.18 or later (runs `.ts` directly).
 /plugin install mindful@mindful-claude
 ```
 
+Plugins load at session start, so open a new session after installing.
+
+## Getting started
+
+1. Start a session. The three-breath check-in and the intention questions appear.
+2. Run `/mindful:intention <who benefits> | <the standard you'll hold>`. The plugin confirms it.
+3. Ask Claude to push or open a PR. The permission prompt shows your intention.
+4. Run `/mindful:park <where you are, what's next>`, then quit. The note appears at the next session start in that directory.
+5. Wait on a task that runs 3+ minutes. A short check-in appears when it finishes.
+
+Change settings with `/plugin configure mindful@mindful-claude`. Get updates with `/plugin marketplace update mindful-claude`.
+
 ## What fires when
 
 | Moment | What you get |
