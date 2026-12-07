@@ -2,12 +2,22 @@
   "name": "mindful",
   "version": "0.1.0",
   "description": "Self-reflection nudges for the human at the moments AI coding drains you: session start, long waits, shipping.",
+  "author": {
+    "name": "joshvito",
+    "url": "https://github.com/joshvito"
+  },
+  "homepage": "https://github.com/joshvito/mindful-claude",
+  "repository": "https://github.com/joshvito/mindful-claude",
   "userConfig": {
     "ship_gate": {
       "type": "string",
       "title": "Ship gate",
       "description": "On git push and PR creation: ask (confirm prompt), notice (message only), or off.",
-      "options": ["ask", "notice", "off"],
+      "options": [
+        "ask",
+        "notice",
+        "off"
+      ],
       "default": "ask"
     },
     "max_sessions": {

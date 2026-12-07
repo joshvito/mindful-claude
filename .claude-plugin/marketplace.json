@@ -1,6 +1,7 @@
 {
-  "name": "mindful-marketplace",
-  "owner": { "name": "Josh Vito" },
+  "name": "mindful-claude",
+  "owner": { "name": "joshvito", "url": "https://github.com/joshvito" },
+  "metadata": { "description": "Self-reflection nudges for AI coding fatigue." },
   "plugins": [
     { "name": "mindful", "source": "./", "description": "Self-reflection nudges for AI coding." }
   ]

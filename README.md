@@ -11,8 +11,8 @@ Node 22.18 or later (runs `.ts` directly).
 ## Install
 
 ```
-/plugin marketplace add <path to this repo>
-/plugin install mindful@mindful-marketplace
+/plugin marketplace add joshvito/mindful-claude
+/plugin install mindful@mindful-claude
 ```
 
 ## What fires when
